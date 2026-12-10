@@ -264,6 +264,7 @@ table.laps{border-collapse:separate;border-spacing:0;width:100%;font-size:.92rem
 
 <input type="file" id="file" accept=".gpx,.fit" hidden>
 
+<footer><b>Made with ❤️ by <a style="color:magenta;" href="https://koshik.pages.dev">Koshik</a></b><p></p><span id="lastMod></span></footer>
 <script>
 'use strict';
 /* ---------- helpers ---------- */
@@ -945,6 +946,18 @@ addEventListener('drop',e=>{
 });
 let rz; addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(state.act&&!$('#report').hidden){ drawChart(); drawRoute(1); } },100); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{ if(state.act&&!$('#report').hidden){ drawChart(); drawRoute(1); } });
+
+/*--- Last modified ---*/
+const lm = new Date(document.lastModified);
+if (!isNaN(lm)) {
+  document.querySelector('#lastMod').textContent =
+    'Last modified on ' +
+    lm.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) +
+    ' at ' +
+    lm.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) +
+    '.';
+}
+
 </script>
 </body>
 </html>
