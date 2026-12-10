@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trailglow – GPX and FIT file analyser</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237cf7d4'/%3E%3Cstop offset='.45' stop-color='%238a3cff'/%3E%3Cstop offset='1' stop-color='%23ff5e9c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='14' fill='url(%23g)'/%3E%3Cpath d='M11 33c6-1 7-8 12-8s5 7 10 6 5-9 4-13' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round'/%3E%3Ccircle cx='37' cy='15' r='4' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#f6f4ff; --surface:#ffffff; --surface-2:#efecff; --text:#1c1745; --muted:#625d8c;
+  --line:#ddd8f5; --underlay:rgba(28,23,69,.14); --accent:#6a3cff;
+  --g1:#0fb5a0; --g2:#3b6cff; --g3:#8a3cff; --g4:#ee3d86; --g5:#ff8a1f;
+  --blob1:rgba(138,60,255,.16); --blob2:rgba(238,61,134,.13); --blob3:rgba(15,181,160,.14);
+  --shadow:0 1px 2px rgba(40,30,110,.06),0 8px 28px rgba(40,30,110,.08);
+  --display:'Bricolage Grotesque','Avenir Next','Segoe UI',system-ui,sans-serif;
+  --body:'DM Sans','Segoe UI',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0c0a1f; --surface:#161232; --surface-2:#1f1b45; --text:#eeebff; --muted:#a09bc9;
+    --line:#2d2860; --underlay:rgba(0,0,0,.45); --accent:#b394ff;
+    --g1:#7cf7d4; --g2:#6f9bff; --g3:#c07bff; --g4:#ff6fa8; --g5:#ffbe5c;
+    --blob1:rgba(138,60,255,.28); --blob2:rgba(255,94,156,.16); --blob3:rgba(60,220,190,.14);
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 34px rgba(0,0,0,.35);
+  }
+}
+@property --a{syntax:'<angle>';initial-value:0deg;inherits:false}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;min-height:100vh;font-family:var(--body);color:var(--text);line-height:1.5;
+  background:var(--bg);position:relative;overflow-x:hidden;
+}
+body::before{
+  content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(40% 35% at 18% 12%,var(--blob1),transparent 70%),
+    radial-gradient(35% 30% at 85% 8%,var(--blob2),transparent 70%),
+    radial-gradient(40% 35% at 60% 95%,var(--blob3),transparent 70%);
+  animation:drift 22s ease-in-out infinite alternate;
+}
+@keyframes drift{to{transform:translate3d(4%,3%,0) scale(1.08)}}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--g3);outline-offset:3px;border-radius:8px}
+
+/* header */
+.top{max-width:1120px;margin:0 auto;padding:22px 20px 0;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.logo{width:44px;height:44px;flex:none;filter:drop-shadow(0 6px 14px rgba(138,60,255,.35))}
+.wordmark{
+  font-family:var(--display);font-weight:800;font-size:clamp(2rem,5.5vw,2.9rem);letter-spacing:-.035em;line-height:1;margin:0;
+  background:linear-gradient(100deg,var(--g1),var(--g2),var(--g3),var(--g4),var(--g5),var(--g1));
+  background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:flow 9s linear infinite;
+}
+@keyframes flow{to{background-position:200% 0}}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px;box-shadow:var(--shadow)}
+.seg button{border:0;background:none;padding:6px 14px;border-radius:999px;cursor:pointer;color:var(--muted);font-weight:500;font-size:.9rem}
+.seg button[aria-pressed="true"]{background:linear-gradient(100deg,var(--g3),var(--g4));color:#fff}
+.btn{
+  border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 18px;cursor:pointer;font-weight:600;font-size:.92rem;box-shadow:var(--shadow);
+}
+.btn:hover{border-color:var(--g3)}
+.btn.primary{border:0;color:#fff;background:linear-gradient(100deg,var(--g3),var(--g4),var(--g5));background-size:160% 100%;transition:background-position .4s}
+.btn.primary:hover{background-position:100% 0}
+
+main{max-width:1120px;margin:0 auto;padding:18px 20px 64px}
+
+/* landing */
+.lead{max-width:34rem;margin:26px 0 26px;font-size:1.15rem;color:var(--muted)}
+.drop{
+  border-radius:30px;padding:2px;
+  background:conic-gradient(from var(--a),var(--g1),var(--g2),var(--g3),var(--g4),var(--g5),var(--g1));
+  animation:spin 7s linear infinite;box-shadow:var(--shadow);transition:transform .25s,box-shadow .25s;
+}
+@keyframes spin{to{--a:360deg}}
+.drop.over,body.dragging .drop{transform:scale(1.015);box-shadow:0 0 0 6px color-mix(in srgb,var(--g3) 25%,transparent),var(--shadow)}
+.drop-inner{
+  background:var(--surface);border-radius:28px;padding:clamp(28px,6vw,64px) 24px;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+}
+.drop-inner .logo{width:84px;height:84px}
+.drop h2{font-family:var(--display);font-size:clamp(1.4rem,3.4vw,2rem);margin:6px 0 0;letter-spacing:-.02em}
+.drop p{margin:0;color:var(--muted)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.privacy{font-size:.88rem}
+.error{
+  margin-top:16px;padding:14px 18px;border-radius:16px;background:color-mix(in srgb,var(--g4) 14%,var(--surface));
+  border:1px solid color-mix(in srgb,var(--g4) 55%,transparent);
+}
+
+/* report */
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 18px;margin:16px 0 18px}
+.head h2{font-family:var(--display);font-size:clamp(1.5rem,3.6vw,2.2rem);letter-spacing:-.025em;margin:0;line-height:1.1;overflow-wrap:anywhere}
+.head .meta{color:var(--muted);font-size:.95rem;width:100%}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:600;background:var(--surface-2);color:var(--accent);margin-right:6px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.tile{background:var(--surface);border-radius:20px;padding:16px 18px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.tile .v{font-family:var(--display);font-size:1.9rem;font-weight:800;letter-spacing:-.03em;line-height:1.1;font-variant-numeric:tabular-nums}
+.tile .v small{font-family:var(--body);font-size:.85rem;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:3px}
+.tile .l{color:var(--muted);font-size:.88rem;margin-top:4px}
+.tile .s{font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.tile.hero{background:linear-gradient(135deg,var(--g3),var(--g4) 60%,var(--g5));color:#fff;border:0}
+.tile.hero .v small,.tile.hero .l,.tile.hero .s{color:rgba(255,255,255,.88)}
+.tile.hero .v{font-size:2.5rem}
+
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;margin-bottom:16px}
+.card{background:var(--surface);border-radius:24px;padding:16px;box-shadow:var(--shadow);border:1px solid var(--line);min-width:0}
+.card h3{font-family:var(--display);font-size:1.1rem;margin:2px 4px 10px;letter-spacing:-.01em}
+.routebox{position:relative;aspect-ratio:1/1;border-radius:18px;background:var(--surface-2);overflow:hidden}
+.routebox canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.nogps{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted)}
+.legend{display:flex;align-items:center;gap:10px;margin:12px 4px 2px;font-size:.84rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.legend i{flex:1;height:8px;border-radius:99px;background:linear-gradient(90deg,rgb(76,110,255),rgb(138,60,255),rgb(238,61,134),rgb(255,138,31),rgb(255,211,77))}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px 2px}
+.tabs button{border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:5px 14px;cursor:pointer;font-size:.88rem;font-weight:500;color:var(--muted)}
+.tabs button[aria-selected="true"]{background:linear-gradient(100deg,var(--g2),var(--g3));color:#fff;border-color:transparent}
+.chartwrap{position:relative;height:290px;touch-action:pan-y}
+.chartwrap canvas{width:100%;height:100%;display:block}
+.tip{
+  position:absolute;top:8px;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px;
+  box-shadow:var(--shadow);font-size:.82rem;white-space:nowrap;font-variant-numeric:tabular-nums;z-index:2;
+}
+.tip b{display:block;margin-bottom:2px}
+.tip span{color:var(--muted)}
+
+.zonebar{display:flex;height:16px;border-radius:99px;overflow:hidden;margin:6px 4px 12px}
+.zonebar div{min-width:0;transition:flex-grow .5s}
+.zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 14px;font-size:.88rem;margin:0 4px}
+.zones div{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.zones i{width:10px;height:10px;border-radius:50%;flex:none}
+.zones span{color:var(--muted)}
+.maxhr{display:flex;align-items:center;gap:8px;margin:12px 4px 0;font-size:.88rem;color:var(--muted);flex-wrap:wrap}
+.maxhr input{width:84px;padding:5px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2)}
+
+.rows{display:flex;flex-direction:column;gap:2px;margin:0 2px}
+.row{display:grid;grid-template-columns:4.6rem 4.4rem minmax(60px,1fr) 4rem 3.6rem;gap:12px;align-items:center;padding:8px 6px;border-radius:12px;font-size:.92rem;font-variant-numeric:tabular-nums}
+.row:nth-child(even){background:var(--surface-2)}
+.row.h{color:var(--muted);font-size:.82rem;background:none!important;padding-bottom:2px}
+.row .bar{height:10px;border-radius:99px;background:linear-gradient(90deg,var(--g2),var(--g3),var(--g4));min-width:6px}
+.row .r{text-align:right}
+.tablewrap{overflow-x:auto;margin:0 -4px;padding:0 4px}
+table.laps{border-collapse:separate;border-spacing:0;width:100%;font-size:.92rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.laps th{text-align:right;color:var(--muted);font-weight:500;font-size:.82rem;padding:4px 12px 8px}
+.laps td{text-align:right;padding:9px 12px}
+.laps th:first-child,.laps td:first-child{text-align:left;position:sticky;left:0;background:var(--surface)}
+.laps tbody tr{cursor:pointer}
+.laps tbody tr:nth-child(even) td{background:var(--surface-2)}
+.laps tbody tr:hover td{background:color-mix(in srgb,var(--g3) 10%,var(--surface))}
+.laps tbody tr.sel td{background:color-mix(in srgb,var(--g3) 22%,var(--surface))}
+.laps tbody tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--g3)}
+.laps tbody tr:focus-visible{outline-offset:-3px}
+.lbar{display:inline-block;height:8px;border-radius:99px;background:linear-gradient(90deg,var(--g2),var(--g3),var(--g4));vertical-align:middle;margin-right:8px}
+.chip.best{margin:0 0 0 8px;background:linear-gradient(100deg,var(--g3),var(--g4));color:#fff}
+.hint,.empty{color:var(--muted);font-size:.88rem;margin:0 4px 10px}
+.ft{margin-top:28px;text-align:center;color:var(--muted);font-size:.85rem}
+
+@media (max-width:860px){.split{grid-template-columns:1fr}.chartwrap{height:250px}}
+@media (max-width:520px){.row{grid-template-columns:3.8rem 3.6rem 1fr 3.2rem;gap:8px}.row .hrc{display:none}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7cf7d4"/><stop offset=".45" stop-color="#8a3cff"/><stop offset="1" stop-color="#ff5e9c"/>
+    </linearGradient>
+  </defs>
+  <symbol id="logo" viewBox="0 0 48 48">
+    <rect width="48" height="48" rx="14" fill="url(#lg)"/>
+    <path d="M11 33c6-1 7-8 12-8s5 7 10 6 5-9 4-13" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="11" cy="33" r="2.4" fill="#fff" opacity=".75"/>
+    <circle cx="37" cy="15" r="4.2" fill="#fff"/>
+  </symbol>
+</svg>
+
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 48 48" role="img" aria-label="Trailglow logo"><use href="#logo"/></svg>
+    <h1 class="wordmark">Trailglow</h1>
+  </div>
+  <div class="seg" role="group" aria-label="Units">
+    <button type="button" data-units="metric" aria-pressed="true">Metric</button>
+    <button type="button" data-units="imperial" aria-pressed="false">Imperial</button>
+  </div>
+  <button class="btn" id="newBtn" type="button" hidden>Open another file</button>
+</header>
+
+<main>
+  <section id="landing">
+    <p class="lead">See the route, climbs, pace and heart rate from any GPX or FIT file. Everything is read in your browser.</p>
+    <div class="drop" id="drop">
+      <div class="drop-inner">
+        <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logo"/></svg>
+        <h2>Drop a .gpx or .fit file here</h2>
+        <p>or pick one from your device</p>
+        <div class="actions">
+          <button class="btn primary" id="pickBtn" type="button">Choose file</button>
+          <button class="btn" id="sampleBtn" type="button">Try a sample run</button>
+        </div>
+        <p class="privacy">Your file never leaves this page.</p>
+      </div>
+    </div>
+    <div class="error" id="err" role="alert" hidden></div>
+  </section>
+
+  <section id="report" hidden>
+    <div class="head">
+      <h2 id="title"></h2>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="stats" id="stats"></div>
+
+    <div class="split">
+      <div class="card">
+        <h3>Route</h3>
+        <div class="routebox">
+          <canvas id="route" aria-label="Route map coloured by the selected metric"></canvas>
+          <div class="nogps" id="nogps" hidden>This file has no GPS positions, so there is no route to draw.</div>
+        </div>
+        <div class="legend" id="legend"><span id="rlo"></span><i></i><span id="rhi"></span></div>
+      </div>
+      <div class="card">
+        <h3>Profile</h3>
+        <div class="tabs" id="tabs" role="tablist" aria-label="Metric"></div>
+        <div class="chartwrap" id="chartwrap">
+          <canvas id="chart" aria-label="Chart of the selected metric along the activity"></canvas>
+          <div class="tip" id="tip" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="zoneCard" style="margin-bottom:16px" hidden>
+      <h3>Heart rate zones</h3>
+      <div class="zonebar" id="zonebar"></div>
+      <div class="zones" id="zones"></div>
+      <label class="maxhr">Max heart rate
+        <input id="maxhr" type="number" min="100" max="230" inputmode="numeric" placeholder="auto">
+        <span id="maxhrNote"></span>
+      </label>
+    </div>
+
+    <div class="card" id="lapCard" style="margin-bottom:16px" hidden>
+      <h3 id="lapTitle">Laps</h3>
+      <div id="lapBody"></div>
+    </div>
+
+    <div class="card" id="splitCard" hidden>
+      <h3 id="splitTitle">Splits</h3>
+      <div class="rows" id="splits"></div>
+    </div>
+  </section>
+
+  <p class="ft">Trailglow reads GPX tracks and FIT activity files locally.</p>
+</main>
+
+<input type="file" id="file" accept=".gpx,.fit" hidden>
+
+<script>
+'use strict';
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const pad2 = n => String(n).padStart(2,'0');
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const UNITS = {
+  metric:{dist:1000,dl:'km',ele:1,el:'m',spd:3.6,sl:'km/h',temp:v=>v,tl:'°C'},
+  imperial:{dist:1609.344,dl:'mi',ele:3.28084,el:'ft',spd:2.236936,sl:'mph',temp:v=>v*9/5+32,tl:'°F'}
+};
+const state = {act:null, units:'metric', metric:'ele', hi:null, maxHr:null, lap:null};
+const U = () => UNITS[state.units];
+
+function dur(s){
+  s = Math.max(0, Math.round(s));
+  const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return h ? `${h}:${pad2(m)}:${pad2(x)}` : `${m}:${pad2(x)}`;
+}
+function niceStep(range, target){
+  const raw = range/target, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw/p;
+  return (f<1.5?1:f<3?2:f<7?5:10)*p;
+}
+function mean(a){ let s=0,c=0; for(const v of a) if(v!=null){s+=v;c++} return c? s/c : null; }
+function ff(arr){
+  let last = arr.find(v=>v!=null); if(last==null) return arr;
+  return arr.map(v=>{ if(v!=null) last=v; return last; });
+}
+function smooth(arr,w){
+  const n=arr.length, h=w>>1, out=new Array(n);
+  for(let i=0;i<n;i++){
+    if(arr[i]==null){out[i]=null;continue}
+    let s=0,c=0;
+    for(let j=Math.max(0,i-h);j<=Math.min(n-1,i+h);j++) if(arr[j]!=null){s+=arr[j];c++}
+    out[i]=s/c;
+  }
+  return out;
+}
+function hav(a,b){
+  const R=6371000,r=Math.PI/180,dLat=(b.lat-a.lat)*r,dLon=(b.lon-a.lon)*r;
+  const x=Math.sin(dLat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x));
+}
+function percentile(sorted,p){ return sorted[Math.min(sorted.length-1,Math.max(0,Math.round(p*(sorted.length-1))))]; }
+
+/* ---------- GPX ---------- */
+function parseGpx(text,fname){
+  const doc = new DOMParser().parseFromString(text,'application/xml');
+  if(doc.querySelector('parsererror')) throw new Error('This GPX file could not be read. It may be damaged or is not valid XML.');
+  let nodes = [...doc.getElementsByTagName('trkpt')];
+  if(!nodes.length) nodes = [...doc.getElementsByTagName('rtept')];
+  if(!nodes.length) throw new Error('No track points found. This GPX file has no tracks or routes with positions.');
+  const segIds = new Map();
+  const pts = nodes.map(n=>{
+    const p = {lat:parseFloat(n.getAttribute('lat')), lon:parseFloat(n.getAttribute('lon'))};
+    if(!segIds.has(n.parentNode)) segIds.set(n.parentNode, segIds.size);
+    p.seg = segIds.get(n.parentNode);
+    const e = n.getElementsByTagName('ele')[0]; if(e){ const v=parseFloat(e.textContent); if(isFinite(v)) p.ele=v; }
+    const t = n.getElementsByTagName('time')[0]; if(t){ const v=Date.parse(t.textContent); if(isFinite(v)) p.t=v; }
+    for(const el of n.getElementsByTagName('*')){
+      const ln = el.localName.toLowerCase(), v = parseFloat(el.textContent);
+      if(!isFinite(v)) continue;
+      if(ln==='hr'||ln==='heartrate') p.hr=v;
+      else if(ln==='cad'||ln==='cadence') p.cad=v;
+      else if(ln==='atemp'||ln==='temp') p.temp=v;
+      else if(ln==='power'||ln==='watts') p.pw=v;
+    }
+    return p;
+  }).filter(p=>isFinite(p.lat)&&isFinite(p.lon));
+  const name = doc.querySelector('trk > name, rte > name, metadata > name');
+  const type = doc.querySelector('trk > type, rte > type');
+  return {title:(name&&name.textContent.trim())||fname.replace(/\.[^.]+$/,''), sport:type?type.textContent.trim():'', source:'GPX', lapLabel:'Segment', points:pts};
+}
+
+/* ---------- FIT ---------- */
+function parseFit(buf,fname){
+  if(buf.byteLength<14) throw new Error('This file is too small to be a FIT file.');
+  const dv = new DataView(buf), hs = dv.getUint8(0);
+  const sig = String.fromCharCode(dv.getUint8(8),dv.getUint8(9),dv.getUint8(10),dv.getUint8(11));
+  if(sig!=='.FIT') throw new Error('This file is not a FIT file. The ".FIT" header is missing.');
+  const end = Math.min(hs+dv.getUint32(4,true), buf.byteLength);
+  const SZ = {0:1,1:1,2:1,3:2,4:2,5:4,6:4,7:1,8:4,9:8,10:1,11:2,12:4,13:1,14:8,15:8,16:8};
+  function read(o,size,bt,le){
+    const t = bt&0x1f, base = SZ[t]||1;
+    if(t===7||t===13||t>12&&t!==13||size<base) return null;
+    switch(t){
+      case 0: case 2:{const v=dv.getUint8(o);return v===0xFF?null:v}
+      case 1:{const v=dv.getInt8(o);return v===0x7F?null:v}
+      case 3:{const v=dv.getInt16(o,le);return v===0x7FFF?null:v}
+      case 4:{const v=dv.getUint16(o,le);return v===0xFFFF?null:v}
+      case 5:{const v=dv.getInt32(o,le);return v===0x7FFFFFFF?null:v}
+      case 6:{const v=dv.getUint32(o,le);return v===0xFFFFFFFF?null:v}
+      case 8:{const v=dv.getFloat32(o,le);return isNaN(v)?null:v}
+      case 9:{const v=dv.getFloat64(o,le);return isNaN(v)?null:v}
+      case 10:{const v=dv.getUint8(o);return v===0?null:v}
+      case 11:{const v=dv.getUint16(o,le);return v===0?null:v}
+      case 12:{const v=dv.getUint32(o,le);return v===0?null:v}
+      default:return null;
+    }
+  }
+  const defs = {}, recs = [], sess = [], lapMsgs = [];
+  let off = hs, lastTs = 0;
+  try{
+    while(off<end){
+      const h = dv.getUint8(off++);
+      let def, compTs = null;
+      if(h&0x80){
+        def = defs[(h>>5)&3];
+        const to = h&0x1f; let ts = (lastTs&0xFFFFFFE0)+to; if(to<(lastTs&0x1f)) ts+=0x20;
+        compTs = ts; lastTs = ts;
+      } else if(h&0x40){
+        const hasDev = !!(h&0x20), local = h&0xf;
+        off++; const le = dv.getUint8(off++)===0;
+        const g = dv.getUint16(off,le); off+=2;
+        const nf = dv.getUint8(off++), fields = []; let size = 0;
+        for(let k=0;k<nf;k++){ const f={num:dv.getUint8(off),size:dv.getUint8(off+1),bt:dv.getUint8(off+2)}; fields.push(f); size+=f.size; off+=3; }
+        if(hasDev){ const nd = dv.getUint8(off++); for(let k=0;k<nd;k++){ size+=dv.getUint8(off+1); off+=3; } }
+        defs[local] = {g,le,fields,size};
+        continue;
+      } else def = defs[h&0xf];
+      if(!def) throw new Error('bad');
+      if(off+def.size>end) break;
+      const m = {}; let o = off;
+      for(const f of def.fields){ const v = read(o,f.size,f.bt,def.le); if(v!=null) m[f.num]=v; o+=f.size; }
+      if(compTs!=null && m[253]==null) m[253]=compTs;
+      if(m[253]!=null) lastTs = m[253];
+      if(def.g===20) recs.push(m); else if(def.g===18) sess.push(m); else if(def.g===19) lapMsgs.push(m);
+      off += def.size;
+    }
+  }catch(e){
+    if(!recs.length) throw new Error('This FIT file looks damaged and no activity records could be read.');
+  }
+  if(!recs.length) throw new Error('No activity records found. This FIT file may be a workout, course or settings file rather than a recorded activity.');
+  const FE = 631065600, SC = 180/2147483648;
+  const pts = recs.map(m=>({
+    t: m[253]!=null ? (m[253]+FE)*1000 : null,
+    lat: m[0]!=null ? m[0]*SC : null, lon: m[1]!=null ? m[1]*SC : null,
+    ele: m[78]!=null ? m[78]/5-500 : (m[2]!=null ? m[2]/5-500 : null),
+    hr: m[3]>0 ? m[3] : null, cad: m[4]!=null ? m[4] : null,
+    dist: m[5]!=null ? m[5]/100 : null,
+    pw: m[7]!=null ? m[7] : null, temp: m[13]!=null ? m[13] : null
+  }));
+  const SPORTS = {1:'running',2:'cycling',4:'fitness',5:'swimming',10:'training',11:'walking',17:'hiking',13:'alpine skiing',15:'rowing',19:'paddling'};
+  const s = sess[0] || {};
+  let prevEnd = null;
+  const lapDefs = lapMsgs.map(m=>{
+    const e = m[253]!=null ? (m[253]+FE)*1000 : null;
+    const st = m[2]!=null ? (m[2]+FE)*1000 : prevEnd;
+    prevEnd = e;
+    return {s:st, e, elapsed:m[7]!=null?m[7]/1000:null, timer:m[8]!=null?m[8]/1000:null, dist:m[9]!=null?m[9]/100:null};
+  }).filter(l=>l.e!=null);
+  return {title:fname.replace(/\.[^.]+$/,''), sport:SPORTS[s[5]]||'', source:'FIT', lapLabel:'Lap', lapDefs, points:pts};
+}
+
+/* ---------- analysis ---------- */
+function analyse(act){
+  const pts = act.points.filter(p=>p.lat==null || (isFinite(p.lat)&&isFinite(p.lon)));
+  const n = pts.length;
+  if(n<2) throw new Error('This file has fewer than two data points, so there is nothing to analyse.');
+  const hasGps = pts.some(p=>p.lat!=null);
+  const tRaw = pts.map(p=>p.t??null);
+  const hasTime = tRaw.filter(v=>v!=null).length > n*.5;
+  const t = hasTime ? ff(tRaw) : null;
+  const d = new Array(n).fill(0);
+  if(pts.filter(p=>p.dist!=null).length > n*.5){
+    let last=0; for(let i=0;i<n;i++){ if(pts[i].dist!=null) last=Math.max(last,pts[i].dist); d[i]=last; }
+  } else if(hasGps){
+    let prev=null, acc=0;
+    for(let i=0;i<n;i++){ const p=pts[i]; if(p.lat!=null){ if(prev) acc+=hav(prev,p); prev=p; } d[i]=acc; }
+  }
+  const hasDist = d[n-1]>0;
+  const eleRaw = pts.map(p=>p.ele??null);
+  const hasEle = eleRaw.some(v=>v!=null);
+  const eleS = hasEle ? smooth(ff(eleRaw),5) : null;
+  let asc=0, desc=0;
+  if(hasEle){
+    let ref = eleS[0];
+    for(const v of eleS){ if(v-ref>=3){asc+=v-ref;ref=v} else if(ref-v>=3){desc+=ref-v;ref=v} }
+  }
+  let spd = null;
+  if(hasTime && hasDist){
+    spd = new Array(n).fill(null); let j=0;
+    for(let i=1;i<n;i++){
+      while(j<i-1 && t[i]-t[j+1]>=10000) j++;
+      const dt = t[i]-t[j]; if(dt>0) spd[i] = (d[i]-d[j])/(dt/1000);
+    }
+    spd[0] = spd[1];
+  }
+  let moving = 0; const elapsed = hasTime ? (t[n-1]-t[0])/1000 : 0;
+  if(hasTime && hasDist){
+    for(let i=1;i<n;i++){ const dt=(t[i]-t[i-1])/1000, dd=d[i]-d[i-1]; if(dt>0 && dd/dt>0.5) moving+=dt; }
+  } else moving = elapsed;
+
+  let hr = pts.map(p=>p.hr??null), cad = pts.map(p=>p.cad??null), pw = pts.map(p=>p.pw??null), temp = pts.map(p=>p.temp??null);
+  const sport = (act.sport||'').toLowerCase();
+  const avgSpdGuess = hasDist&&moving>0 ? d[n-1]/moving : 0;
+  const isRide = /cycl|bik|ride/.test(sport);
+  const isPace = /run|walk|hik|trail/.test(sport) || (!isRide && avgSpdGuess>0 && avgSpdGuess<3.6);
+  if(/run/.test(sport) || (isPace && !isRide)){ const mc = mean(cad); if(mc!=null && mc<120) cad = cad.map(v=>v==null?null:v*2); }
+  const has = a => a.some(v=>v!=null);
+
+  // laps (FIT lap messages, or GPX track segments)
+  const spdS = spd ? smooth(spd,3) : null;
+  const ranges = [];
+  if(act.lapDefs && act.lapDefs.length && hasTime){
+    act.lapDefs.forEach((l,k)=>{
+      const s0 = l.s ?? t[0];
+      let i0 = 0; while(i0<n-1 && t[i0]<s0) i0++;
+      let i1 = n-1; while(i1>0 && t[i1]>l.e) i1--;
+      if(k===0) i0 = 0;
+      if(i1>i0) ranges.push({i0,i1,def:l});
+    });
+  } else if(pts.some(p=>p.seg>0)){
+    let s0 = 0;
+    for(let i=1;i<=n;i++){
+      if(i===n || pts[i].seg!==pts[s0].seg){ if(i-1>s0) ranges.push({i0:s0,i1:i-1}); s0 = i; }
+    }
+  }
+  const maxOf = a => { const v = a.filter(x=>x!=null); return v.length ? Math.max(...v) : null; };
+  const laps = ranges.map((r,k)=>{
+    const {i0,i1,def} = r, sl = a=>a.slice(i0,i1+1);
+    let lasc=0, ldesc=0;
+    if(hasEle){
+      let ref = eleS[i0];
+      for(let i=i0;i<=i1;i++){ const v=eleS[i]; if(v-ref>=3){lasc+=v-ref;ref=v} else if(ref-v>=3){ldesc+=ref-v;ref=v} }
+    }
+    const comp = hasTime ? (t[i1]-t[i0])/1000 : null;
+    const time = def ? (def.timer ?? def.elapsed ?? comp) : comp;
+    const dist = def && def.dist!=null ? def.dist : (hasDist ? d[i1]-d[i0] : null);
+    return {
+      k:k+1, i0, i1, time, dist,
+      spd: dist!=null && time>0 ? dist/time : null,
+      maxSpd: spdS ? maxOf(sl(spdS)) : null,
+      asc:lasc, desc:ldesc,
+      hrAvg:mean(sl(hr)), hrMax:maxOf(sl(hr)),
+      cadAvg:mean(sl(cad)), pwAvg:mean(sl(pw)), pwMax:maxOf(sl(pw))
+    };
+  });
+
+  // projected geometry
+  let gx=null, gy=null, minx=0, miny=0, bw=0, bh=0;
+  if(hasGps){
+    const lats = pts.filter(p=>p.lat!=null).map(p=>p.lat), lons = pts.filter(p=>p.lat!=null).map(p=>p.lon);
+    const lat0 = (Math.min(...lats)+Math.max(...lats))/2, k = Math.cos(lat0*Math.PI/180);
+    gx = pts.map(p=>p.lat!=null ? p.lon*k : null); gy = pts.map(p=>p.lat!=null ? p.lat : null);
+    const xs = gx.filter(v=>v!=null), ys = gy.filter(v=>v!=null);
+    minx = Math.min(...xs); miny = Math.min(...ys); bw = Math.max(...xs)-minx; bh = Math.max(...ys)-miny;
+  }
+  const x = hasDist ? d : hasTime ? t.map(v=>(v-t[0])/1000) : pts.map((_,i)=>i);
+  const series = {ele:eleS, spd: spdS, hr:has(hr)?smooth(hr,3):null, cad:has(cad)?smooth(cad,5):null, pw:has(pw)?smooth(pw,5):null};
+  const maxSpd = spd ? Math.max(...series.spd.filter(v=>v!=null)) : null;
+  return {
+    title:act.title, sport:act.sport, source:act.source, n, hasGps, hasTime, hasDist, t, d, x, xKind: hasDist?'dist':hasTime?'time':'idx',
+    series, eleS, raw:{hr}, isPace, isRide, gx, gy, minx, miny, bw, bh, rng:{}, start: hasTime? t[0] : null, laps, lapLabel: act.lapLabel||'Lap',
+    cadUnit: isRide?'rpm':'spm',
+    st:{
+      dist:d[n-1], elapsed, moving, avgSpd: hasDist&&moving>0 ? d[n-1]/moving : null, maxSpd,
+      asc, desc, eleMin: hasEle?Math.min(...eleS):null, eleMax: hasEle?Math.max(...eleS):null,
+      hrAvg:mean(hr), hrMax: has(hr)?Math.max(...hr.filter(v=>v!=null)):null,
+      cadAvg:mean(cad), pwAvg:mean(pw), pwMax: has(pw)?Math.max(...pw.filter(v=>v!=null)):null, tempAvg:mean(temp)
+    }
+  };
+}
+
+/* ---------- metrics ---------- */
+const METRICS = {
+  ele:{label:'Elevation',color:'#19c9a0'},
+  spd:{label:'Speed',color:'#6a5cff'},
+  hr:{label:'Heart rate',color:'#ff4d8d'},
+  cad:{label:'Cadence',color:'#ff9f1c'},
+  pw:{label:'Power',color:'#b05bff'}
+};
+function metricLabel(m){ return m==='spd' && state.act.isPace ? 'Pace' : METRICS[m].label; }
+function fmtMetric(m,v){
+  if(v==null) return '–';
+  const u = U(), A = state.act;
+  if(m==='ele') return Math.round(v*u.ele)+' '+u.el;
+  if(m==='spd') return A.isPace ? (v>0.3? dur(u.dist/v):'–')+' /'+u.dl : (v*u.spd).toFixed(1)+' '+u.sl;
+  if(m==='hr') return Math.round(v)+' bpm';
+  if(m==='cad') return Math.round(v)+' '+A.cadUnit;
+  if(m==='pw') return Math.round(v)+' W';
+}
+function availableMetrics(){ return Object.keys(METRICS).filter(m=>state.act.series[m]); }
+function rangeOf(m){
+  const A = state.act, key = m;
+  if(A.rng[key]) return A.rng[key];
+  const vals = A.series[m].filter(v=>v!=null).sort((a,b)=>a-b);
+  let lo = percentile(vals,.02), hi = percentile(vals,.98);
+  if(lo===hi){ lo-=1; hi+=1; }
+  return A.rng[key] = [lo,hi];
+}
+const RAMP = [[76,110,255],[138,60,255],[238,61,134],[255,138,31],[255,211,77]];
+function ramp(t){
+  t = Math.min(1,Math.max(0,t));
+  const x = t*(RAMP.length-1), i = Math.min(Math.floor(x),RAMP.length-2), f = x-i, a=RAMP[i], b=RAMP[i+1];
+  return `rgb(${a.map((v,k)=>Math.round(v+(b[k]-v)*f)).join(',')})`;
+}
+
+/* ---------- loading ---------- */
+async function handleFile(file){
+  const err = $('#err'); err.hidden = true;
+  try{
+    const ext = file.name.split('.').pop().toLowerCase();
+    let act;
+    if(ext==='gpx') act = parseGpx(await file.text(), file.name);
+    else if(ext==='fit') act = parseFit(await file.arrayBuffer(), file.name);
+    else throw new Error('Trailglow opens .gpx and .fit files. Choose a file with one of those extensions.');
+    show(analyse(act));
+  }catch(e){
+    err.textContent = e.message || 'Something went wrong while reading this file.';
+    err.hidden = false;
+    $('#landing').hidden = false; $('#report').hidden = true; $('#newBtn').hidden = true;
+  }
+}
+function sampleAct(){
+  const N=1300, pts=[], t0=Date.now()-3.6e6, lat0=46.5, lon0=7.2;
+  for(let i=0;i<N;i++){
+    const p=i/(N-1), th=p*2*Math.PI, r=1+0.28*Math.sin(3*th)+0.12*Math.cos(5*th);
+    pts.push({
+      lat:lat0+Math.sin(th)*r*0.0062, lon:lon0+Math.cos(th)*r*0.0095,
+      ele:620+38*Math.sin(th*2-0.5)+9*Math.sin(th*9), t:t0+i*1000,
+      hr:Math.round(128+34*p+10*Math.sin(th*2+1)+Math.random()*3),
+      cad:Math.round(84+2*Math.sin(i/20)+Math.random()*1.5), temp:14
+    });
+  }
+  const lapDefs = [0,1,2,3,4].map(k=>({s:t0+k*260*1000, e:t0+Math.min(N-1,(k+1)*260)*1000}));
+  return {title:'Sample lakeside run', sport:'running', source:'Sample', lapLabel:'Lap', lapDefs, points:pts};
+}
+
+function show(A){
+  state.act = A; state.hi = null; state.lap = null; state.maxHr = null; $('#maxhr').value = '';
+  state.metric = availableMetrics()[0];
+  $('#landing').hidden = true; $('#report').hidden = false; $('#newBtn').hidden = false;
+  render(true);
+  window.scrollTo({top:0,behavior:reduceMotion?'auto':'smooth'});
+}
+
+/* ---------- rendering ---------- */
+function tile(v,unit,label,sub,cls=''){
+  return `<div class="tile ${cls}"><div class="v">${v}${unit?`<small>${unit}</small>`:''}</div><div class="l">${label}</div>${sub?`<div class="s">${sub}</div>`:''}</div>`;
+}
+function render(animate){
+  const A = state.act, u = U(), s = A.st;
+  $('#title').textContent = A.title;
+  const when = A.start ? new Date(A.start).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}) : 'No timestamps in this file';
+  $('#meta').innerHTML = `<span class="chip">${esc(A.source)}</span>${A.sport?`<span class="chip">${esc(A.sport)}</span>`:''}${esc(when)} · ${A.n.toLocaleString()} points`;
+
+  const t = [];
+  if(A.hasDist) t.push(tile((s.dist/u.dist).toFixed(2),u.dl,'Distance',null,'hero'));
+  if(A.hasTime){
+    t.push(tile(dur(s.elapsed),'','Elapsed time', A.hasDist?`Moving ${dur(s.moving)}`:null));
+  }
+  if(s.avgSpd){
+    t.push(A.isPace
+      ? tile(dur(u.dist/s.avgSpd),'/'+u.dl,'Average pace',`Best ${dur(u.dist/s.maxSpd)} /${u.dl}`)
+      : tile((s.avgSpd*u.spd).toFixed(1),u.sl,'Average speed',`Max ${(s.maxSpd*u.spd).toFixed(1)} ${u.sl}`));
+  }
+  if(A.eleS) t.push(tile(Math.round(s.asc*u.ele),u.el,'Climbed',`Descended ${Math.round(s.desc*u.ele)} ${u.el}`));
+  if(A.eleS) t.push(tile(Math.round(s.eleMax*u.ele),u.el,'Highest point',`Lowest ${Math.round(s.eleMin*u.ele)} ${u.el}`));
+  if(s.hrAvg!=null) t.push(tile(Math.round(s.hrAvg),'bpm','Average heart rate',`Max ${Math.round(s.hrMax)} bpm`));
+  if(s.pwAvg!=null) t.push(tile(Math.round(s.pwAvg),'W','Average power',`Max ${Math.round(s.pwMax)} W`));
+  if(s.cadAvg!=null) t.push(tile(Math.round(s.cadAvg),A.cadUnit,'Average cadence'));
+  if(s.tempAvg!=null) t.push(tile(Math.round(u.temp(s.tempAvg)),u.tl,'Average temperature'));
+  $('#stats').innerHTML = t.join('');
+
+  const av = availableMetrics();
+  if(!av.includes(state.metric)) state.metric = av[0];
+  $('#tabs').innerHTML = av.map(m=>`<button role="tab" type="button" data-m="${m}" aria-selected="${m===state.metric}">${metricLabel(m)}</button>`).join('');
+  $('#nogps').hidden = A.hasGps;
+  $('#legend').hidden = !A.hasGps || !av.length;
+  $('#chartwrap').hidden = !av.length;
+  renderZones(); renderLaps(); renderSplits();
+  drawAll(animate);
+}
+
+function renderZones(){
+  const A = state.act, hr = A.raw.hr, card = $('#zoneCard');
+  if(!A.series.hr){ card.hidden = true; return; }
+  card.hidden = false;
+  const obs = A.st.hrMax, mx = state.maxHr || obs;
+  $('#maxhrNote').textContent = state.maxHr ? '' : `Using the highest value in this file (${Math.round(obs)} bpm)`;
+  const names = ['Easy','Aerobic','Tempo','Threshold','Maximum'];
+  const cols = ['#4c6eff','#19c9a0','#ffc83d','#ff8a1f','#ee3d86'];
+  const secs = [0,0,0,0,0];
+  for(let i=0;i<A.n;i++){
+    if(hr[i]==null) continue;
+    const f = hr[i]/mx, z = f<.6?0:f<.7?1:f<.8?2:f<.9?3:4;
+    let w = 1;
+    if(A.hasTime){ const nx = i<A.n-1 ? (A.t[i+1]-A.t[i])/1000 : 1; w = Math.min(Math.max(nx,0),30); }
+    secs[z]+=w;
+  }
+  const tot = secs.reduce((a,b)=>a+b,0)||1;
+  $('#zonebar').innerHTML = secs.map((v,i)=>`<div style="flex:${v} 1 0;background:${cols[i]}"></div>`).join('');
+  const lab = ['under 60%','60–70%','70–80%','80–90%','over 90%'];
+  $('#zones').innerHTML = secs.map((v,i)=>`<div><i style="background:${cols[i]}"></i><b>${names[i]}</b> <span>${A.hasTime?dur(v)+' · ':''}${Math.round(v/tot*100)}%</span></div>`).join('');
+  $('#zones').title = 'Zones: '+lab.join(', ')+' of max heart rate';
+}
+
+function renderLaps(){
+  const A = state.act, u = U(), L = A.laps, card = $('#lapCard'), body = $('#lapBody');
+  const word = A.lapLabel==='Segment' ? 'Segment' : 'Lap';
+  card.hidden = false;
+  $('#lapTitle').textContent = L.length ? `${word}s (${L.length})` : `${word}s`;
+  if(!L.length){
+    body.innerHTML = `<p class="empty">This file has no ${word.toLowerCase()} markers.${A.hasDist&&A.hasTime?` The per-${u.dl} splits below show the breakdown instead.`:''}</p>`;
+    return;
+  }
+  const has = f => L.some(l=>f(l)!=null);
+  const best = L.reduce((b,l)=>(l.spd||0)>(b?b.spd:0)?l:b, null);
+  const spdCell = l => l.spd==null||!best ? '–'
+    : `<span class="lbar" style="width:${Math.max(6,l.spd/best.spd*56)}px"></span>${A.isPace ? dur(u.dist/l.spd)+' /'+u.dl : (l.spd*u.spd).toFixed(1)+' '+u.sl}`;
+  const cols = [
+    [word, (l)=>`${l.k}${best&&l===best&&L.length>1?'<span class="chip best">Fastest</span>':''}`, true],
+    ['Distance', l=>l.dist!=null ? (l.dist/u.dist).toFixed(2)+' '+u.dl : '–', has(l=>l.dist)],
+    ['Time', l=>l.time!=null ? dur(l.time) : '–', has(l=>l.time)],
+    [A.isPace?'Pace':'Speed', spdCell, has(l=>l.spd)],
+    ['Max speed', l=>l.maxSpd==null ? '–' : A.isPace ? dur(u.dist/Math.max(l.maxSpd,.1))+' /'+u.dl : (l.maxSpd*u.spd).toFixed(1)+' '+u.sl, has(l=>l.maxSpd)],
+    ['Climb / descent', l=>`+${Math.round(l.asc*u.ele)} / −${Math.round(l.desc*u.ele)} ${u.el}`, !!A.eleS],
+    ['Avg HR', l=>l.hrAvg==null?'–':Math.round(l.hrAvg), has(l=>l.hrAvg)],
+    ['Max HR', l=>l.hrMax==null?'–':Math.round(l.hrMax), has(l=>l.hrMax)],
+    ['Cadence', l=>l.cadAvg==null?'–':Math.round(l.cadAvg), has(l=>l.cadAvg)],
+    ['Avg power', l=>l.pwAvg==null?'–':Math.round(l.pwAvg)+' W', has(l=>l.pwAvg)],
+    ['Max power', l=>l.pwMax==null?'–':Math.round(l.pwMax)+' W', has(l=>l.pwMax)]
+  ].filter(c=>c[2]);
+  body.innerHTML = `<p class="hint">Select a ${word.toLowerCase()} to highlight it on the route and chart.</p>
+    <div class="tablewrap"><table class="laps"><thead><tr>${cols.map(c=>`<th scope="col">${c[0]}</th>`).join('')}</tr></thead>
+    <tbody>${L.map((l,i)=>`<tr data-lap="${i}" tabindex="0" class="${state.lap===i?'sel':''}" aria-selected="${state.lap===i}">${cols.map(c=>`<td>${c[1](l)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function selectLap(i){
+  state.lap = (i==null || state.lap===i) ? null : i;
+  document.querySelectorAll('#lapBody tr[data-lap]').forEach(tr=>{
+    const on = +tr.dataset.lap===state.lap; tr.classList.toggle('sel',on); tr.setAttribute('aria-selected',on);
+  });
+  cancelAnimationFrame(animId); drawChart(); drawRoute(1);
+}
+
+function computeSplits(){
+  const A = state.act; if(!A.hasDist||!A.hasTime) return [];
+  const D = U().dist, total = A.d[A.n-1], out = [];
+  const loc = target=>{
+    let lo=0, hi=A.n-1;
+    while(lo<hi){ const mid=(lo+hi)>>1; if(A.d[mid]<target) lo=mid+1; else hi=mid; }
+    if(lo===0) return 0;
+    const a=A.d[lo-1], b=A.d[lo]; return lo-1+(b>a?(target-a)/(b-a):1);
+  };
+  const at = (arr,fi)=>{ const i=Math.floor(fi); if(i>=A.n-1) return arr[A.n-1]; return arr[i]+(arr[i+1]-arr[i])*(fi-i); };
+  let pf = 0, pd = 0;
+  const count = Math.ceil(total/D-1e-9);
+  for(let k=1;k<=count;k++){
+    const bd = Math.min(k*D,total), f = loc(bd), dist = bd-pd;
+    if(dist<50 && k>1) break;
+    const time = (at(A.t,f)-at(A.t,pf))/1000;
+    let s=0,c=0; for(let i=Math.ceil(pf);i<=Math.floor(f);i++) if(A.raw.hr[i]!=null){s+=A.raw.hr[i];c++}
+    out.push({k,dist,time,spd:time>0?dist/time:0,hr:c?s/c:null,ele:A.eleS?at(A.eleS,f)-at(A.eleS,pf):null});
+    pf=f; pd=bd;
+  }
+  return out;
+}
+function renderSplits(){
+  const A = state.act, u = U(), sp = computeSplits(), card = $('#splitCard');
+  if(!sp.length){ card.hidden = true; return; }
+  card.hidden = false;
+  $('#splitTitle').textContent = `Splits per ${u.dl}`;
+  const best = Math.max(...sp.map(x=>x.spd))||1;
+  const head = `<div class="row h"><span>${u.dl==='km'?'Km':'Mile'}</span><span>Time</span><span>${A.isPace?'Pace':'Speed'}</span><span class="r">Climb</span><span class="r hrc">HR</span></div>`;
+  $('#splits').innerHTML = head + sp.map(x=>{
+    const partial = x.dist < u.dist*.98;
+    const lab = partial ? (x.dist/u.dist).toFixed(2) : x.k;
+    const val = A.isPace ? `${dur(u.dist/x.spd)}` : `${(x.spd*u.spd).toFixed(1)}`;
+    const el = x.ele==null ? '–' : (x.ele>=0?'+':'−')+Math.abs(Math.round(x.ele*u.ele));
+    return `<div class="row"><span>${lab}</span><span>${dur(x.time)}</span><span style="display:flex;align-items:center;gap:10px"><span class="bar" style="width:${Math.max(8,x.spd/best*100)}%;max-width:calc(100% - 3.4rem)"></span><b style="font-weight:600;white-space:nowrap">${val}</b></span><span class="r">${el}</span><span class="r hrc">${x.hr==null?'–':Math.round(x.hr)}</span></div>`;
+  }).join('');
+}
+
+/* ---------- canvas ---------- */
+function fit(c){
+  const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio||1;
+  const w = Math.max(1,Math.round(r.width*dpr)), h = Math.max(1,Math.round(r.height*dpr));
+  if(c.width!==w||c.height!==h){ c.width=w; c.height=h; }
+  const ctx = c.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx,w:r.width,h:r.height};
+}
+let animId = 0;
+function drawAll(animate){
+  cancelAnimationFrame(animId);
+  drawChart(); updateLegend();
+  if(animate && !reduceMotion && state.act.hasGps){
+    const t0 = performance.now(), dTime = 1500;
+    const step = now=>{
+      const p = Math.min(1,(now-t0)/dTime), e = 1-Math.pow(1-p,3);
+      drawRoute(e);
+      if(p<1) animId = requestAnimationFrame(step);
+    };
+    animId = requestAnimationFrame(step);
+  } else drawRoute(1);
+}
+function updateLegend(){
+  const A = state.act; if(!A.hasGps||!A.series[state.metric]) return;
+  const [lo,hi] = rangeOf(state.metric), m = state.metric;
+  $('#rlo').textContent = fmtMetric(m,lo); $('#rhi').textContent = fmtMetric(m,hi);
+  $('#legend').setAttribute('aria-label',`${metricLabel(m)} from ${fmtMetric(m,lo)} to ${fmtMetric(m,hi)}`);
+}
+function drawRoute(prog){
+  const A = state.act, {ctx,w,h} = fit($('#route'));
+  ctx.clearRect(0,0,w,h);
+  if(!A.hasGps) return;
+  const pad = 30, bw = A.bw||1e-9, bh = A.bh||1e-9;
+  const sc = Math.min((w-2*pad)/bw,(h-2*pad)/bh), ox = (w-bw*sc)/2, oy = (h-bh*sc)/2;
+  const PX = i=>ox+(A.gx[i]-A.minx)*sc, PY = i=>h-oy-(A.gy[i]-A.miny)*sc;
+  const step = Math.max(1,Math.floor(A.n/2500)), idx = [];
+  for(let i=0;i<A.n;i+=step) if(A.gx[i]!=null) idx.push(i);
+  const lastI = A.n-1; if(A.gx[lastI]!=null && idx[idx.length-1]!==lastI) idx.push(lastI);
+  const count = Math.max(1,Math.floor((idx.length-1)*prog));
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = cssv('--underlay'); ctx.lineWidth = 8;
+  ctx.beginPath(); idx.slice(0,count+1).forEach((i,j)=>j?ctx.lineTo(PX(i),PY(i)):ctx.moveTo(PX(i),PY(i))); ctx.stroke();
+  const ser = A.series[state.metric], [lo,hi] = ser ? rangeOf(state.metric) : [0,1];
+  const sel = state.lap!=null ? A.laps[state.lap] : null;
+  let col = ramp(0);
+  for(let j=1;j<=count;j++){
+    const i = idx[j], pi = idx[j-1];
+    if(ser && ser[i]!=null) col = ramp((ser[i]-lo)/(hi-lo));
+    else if(!ser) col = ramp(j/idx.length);
+    const inLap = !sel || (i>=sel.i0 && i<=sel.i1);
+    ctx.globalAlpha = inLap ? 1 : .22; ctx.lineWidth = sel && inLap ? 6.5 : 4.5;
+    ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(PX(pi),PY(pi)); ctx.lineTo(PX(i),PY(i)); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const dot = (i,fill,r)=>{
+    ctx.beginPath(); ctx.arc(PX(i),PY(i),r+3,0,7); ctx.fillStyle = cssv('--surface'); ctx.fill();
+    ctx.beginPath(); ctx.arc(PX(i),PY(i),r,0,7); ctx.fillStyle = fill; ctx.fill();
+  };
+  dot(idx[0],cssv('--g1'),5);
+  if(prog<1) dot(idx[count],'#fff',4);
+  else dot(idx[idx.length-1],cssv('--g4'),5);
+  if(state.hi!=null && A.gx[state.hi]!=null){
+    const i = state.hi;
+    ctx.beginPath(); ctx.arc(PX(i),PY(i),11,0,7); ctx.fillStyle = 'rgba(138,60,255,.25)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(PX(i),PY(i),6,0,7); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = cssv('--g3'); ctx.stroke();
+  }
+}
+
+let chartGeom = null;
+function drawChart(){
+  const A = state.act, m = state.metric, ser = A.series[m];
+  if(!ser) return;
+  const {ctx,w,h} = fit($('#chart')), u = U(), color = METRICS[m].color;
+  ctx.clearRect(0,0,w,h);
+  const inv = m==='spd' && A.isPace, D = u.dist;
+  const conv = v => m==='ele' ? v*u.ele : m==='spd' ? (inv ? Math.min(1200,v>0.2?D/v:1200) : v*u.spd) : v;
+  const padL = 48, padR = 12, padT = 12, padB = 26, pw = w-padL-padR, ph = h-padT-padB;
+  const xs = A.x, x0 = xs[0], xr = (xs[A.n-1]-x0)||1;
+  let vals = []; for(const v of ser) if(v!=null) vals.push(conv(v));
+  let lo, hi;
+  if(inv){ const s=[...vals].sort((a,b)=>a-b); lo=percentile(s,.03); hi=percentile(s,.97); }
+  else { lo = Math.min(...vals); hi = Math.max(...vals); }
+  if(!inv && m!=='ele' && m!=='hr') lo = 0;
+  if(m==='hr') lo = Math.floor(lo*.9);
+  const sp = (hi-lo)||1;
+  if(m==='ele'){ lo-=sp*.1; hi+=sp*.1 } else if(inv){ lo-=sp*.1; hi+=sp*.1 } else hi+=sp*.08;
+  const X = x=>padL+(x-x0)/xr*pw;
+  const Y = v=>{ const f=(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo); return inv ? padT+f*ph : padT+ph-f*ph; };
+  chartGeom = {padL,padR,pw,x0,xr,w};
+
+  const text = cssv('--muted'), line = cssv('--line');
+  ctx.font = '12px '+cssv('--body'); ctx.fillStyle = text; ctx.strokeStyle = line; ctx.lineWidth = 1;
+  const ystep = niceStep(hi-lo,4);
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for(let v=Math.ceil(lo/ystep)*ystep; v<=hi; v+=ystep){
+    const y = Y(v)+.5; ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(w-padR,y); ctx.stroke();
+    ctx.fillText(inv ? dur(v) : String(Math.round(v*100)/100), padL-8, y);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  if(A.xKind==='dist'){
+    const xstep = niceStep(xr/D,5);
+    for(let v=0; v*D<=xr; v+=xstep){ const x=X(x0+v*D); ctx.fillText((Math.round(v*100)/100)+(v===0?' '+u.dl:''), Math.min(Math.max(x,padL+8),w-padR-14), h-padB+8); }
+  } else if(A.xKind==='time'){
+    const xstep = niceStep(xr/60,5)*60;
+    for(let v=0; v<=xr; v+=xstep){ ctx.fillText(dur(v), Math.min(Math.max(X(x0+v),padL+14),w-padR-14), h-padB+8); }
+  }
+  if(A.laps.length){
+    ctx.save(); ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.setLineDash([2,4]);
+    A.laps.forEach((l,k)=>{ if(k>0){ const lx = Math.round(X(xs[l.i0]))+.5; ctx.beginPath(); ctx.moveTo(lx,padT); ctx.lineTo(lx,padT+ph); ctx.stroke(); } });
+    ctx.restore();
+    if(state.lap!=null && A.laps[state.lap]){
+      const l = A.laps[state.lap], xa = X(xs[l.i0]), xb = X(xs[l.i1]);
+      ctx.fillStyle = color+'26'; ctx.fillRect(xa,padT,Math.max(2,xb-xa),ph);
+      ctx.fillStyle = color; ctx.fillRect(xa,padT+ph-3,Math.max(2,xb-xa),3);
+    }
+  }
+  // segments
+  const stride = Math.max(1,Math.floor(A.n/1500)), segs = []; let cur = [];
+  for(let i=0;i<A.n;i+=stride){
+    if(ser[i]==null){ if(cur.length) segs.push(cur); cur=[]; continue; }
+    cur.push([X(xs[i]),Y(conv(ser[i]))]);
+  }
+  if(cur.length) segs.push(cur);
+  const base = inv ? padT : padT+ph;
+  const grad = ctx.createLinearGradient(0,padT,0,padT+ph);
+  grad.addColorStop(inv?1:0, color+'66'); grad.addColorStop(inv?0:1, color+'05');
+  for(const sg of segs){
+    ctx.beginPath(); sg.forEach((p,j)=>j?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+    ctx.lineTo(sg[sg.length-1][0],base); ctx.lineTo(sg[0][0],base); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+  }
+  ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.strokeStyle = color;
+  for(const sg of segs){ ctx.beginPath(); sg.forEach((p,j)=>j?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.stroke(); }
+
+  const tip = $('#tip');
+  if(state.hi!=null && ser[state.hi]!=null){
+    const i = state.hi, x = X(xs[i]), y = Y(conv(ser[i]));
+    ctx.strokeStyle = cssv('--muted'); ctx.lineWidth = 1; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(x,padT); ctx.lineTo(x,padT+ph); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(x,y,6,0,7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = color; ctx.stroke();
+    tip.hidden = false; tip.innerHTML = tipHtml(i);
+    const tw = tip.offsetWidth; tip.style.left = Math.min(Math.max(x-tw/2,4),w-tw-4)+'px';
+  } else tip.hidden = true;
+}
+function tipHtml(i){
+  const A = state.act, u = U();
+  let head = A.xKind==='dist' ? `${(A.d[i]/u.dist).toFixed(2)} ${u.dl}` : A.xKind==='time' ? dur(A.x[i]-A.x[0]) : `Point ${i+1}`;
+  if(A.xKind==='dist' && A.hasTime) head += ` · ${dur((A.t[i]-A.t[0])/1000)}`;
+  const rows = availableMetrics().map(m=>`<span>${metricLabel(m)}</span> ${fmtMetric(m,A.series[m][i])}`);
+  return `<b>${head}</b>${rows.join('<br>')}`;
+}
+
+/* ---------- events ---------- */
+(function(){
+  const cv = $('#chart'); let pending = false;
+  function move(e){
+    if(!state.act||!chartGeom) return;
+    const r = cv.getBoundingClientRect(), px = e.clientX-r.left;
+    const f = Math.min(1,Math.max(0,(px-chartGeom.padL)/chartGeom.pw)), target = chartGeom.x0+f*chartGeom.xr, xs = state.act.x;
+    let lo=0, hi=xs.length-1;
+    while(lo<hi){ const mid=(lo+hi)>>1; if(xs[mid]<target) lo=mid+1; else hi=mid; }
+    if(lo>0 && Math.abs(xs[lo-1]-target)<Math.abs(xs[lo]-target)) lo--;
+    state.hi = lo;
+    if(!pending){ pending = true; requestAnimationFrame(()=>{ pending=false; drawChart(); drawRoute(1); }); }
+  }
+  cv.addEventListener('pointermove',move);
+  cv.addEventListener('pointerdown',move);
+  cv.addEventListener('pointerleave',()=>{ state.hi=null; drawChart(); drawRoute(1); });
+})();
+
+$('#lapBody').addEventListener('click',e=>{
+  const tr = e.target.closest('tr[data-lap]'); if(tr) selectLap(+tr.dataset.lap);
+});
+$('#lapBody').addEventListener('keydown',e=>{
+  const tr = e.target.closest('tr[data-lap]');
+  if(tr && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); selectLap(+tr.dataset.lap); }
+});
+$('#tabs').addEventListener('click',e=>{
+  const b = e.target.closest('button[data-m]'); if(!b) return;
+  state.metric = b.dataset.m;
+  document.querySelectorAll('#tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  cancelAnimationFrame(animId); drawChart(); updateLegend(); drawRoute(1);
+});
+document.querySelectorAll('[data-units]').forEach(b=>b.addEventListener('click',()=>{
+  state.units = b.dataset.units;
+  document.querySelectorAll('[data-units]').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  if(state.act) render(false);
+}));
+$('#maxhr').addEventListener('input',e=>{
+  const v = parseInt(e.target.value,10); state.maxHr = v>=100 && v<=230 ? v : null; renderZones();
+});
+const fileInput = $('#file');
+$('#pickBtn').addEventListener('click',()=>fileInput.click());
+$('#newBtn').addEventListener('click',()=>fileInput.click());
+$('#sampleBtn').addEventListener('click',()=>{ $('#err').hidden = true; show(analyse(sampleAct())); });
+fileInput.addEventListener('change',()=>{ if(fileInput.files[0]) handleFile(fileInput.files[0]); fileInput.value=''; });
+let dragDepth = 0;
+addEventListener('dragenter',e=>{ e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+addEventListener('dragleave',()=>{ if(--dragDepth<=0){ dragDepth=0; document.body.classList.remove('dragging'); } });
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{
+  e.preventDefault(); dragDepth=0; document.body.classList.remove('dragging');
+  const f = e.dataTransfer.files[0]; if(f) handleFile(f);
+});
+let rz; addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(state.act&&!$('#report').hidden){ drawChart(); drawRoute(1); } },100); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{ if(state.act&&!$('#report').hidden){ drawChart(); drawRoute(1); } });
+</script>
+</body>
+</html>
