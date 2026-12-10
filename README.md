@@ -1,6 +1,8 @@
 # Trailglow
 
-See your run's map, pace, climbs and heart rate from a GPX or FIT file.
+> **[trailglow.pages.dev](https://trailglow.pages.dev)**
+> 
+> See your run's map, pace, climbs and heart rate from a GPX or FIT file.
 
 ## View a run
 Open the site, tap **Choose file** and pick your file.
@@ -27,3 +29,4 @@ The link may still work for a minute or so.
 5. In your site's **Settings**, under **Bindings**, add that KV space with the name **RUNS**.
 6. In **Settings**, under **Variables and Secrets**, add a secret named **ADMIN_PASSWORD** with a long password.
 7. Deploy the site again.
+
