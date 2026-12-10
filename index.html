@@ -259,12 +259,17 @@ table.laps{border-collapse:separate;border-spacing:0;width:100%;font-size:.92rem
     </div>
   </section>
 
-  <p class="ft">Trailglow reads GPX tracks and FIT activity files locally.</p>
+  <p class="ft">
+    Trailglow reads GPX tracks and FIT activity files locally.
+    <br/><br/><br/>
+    <b>Made with ❤️ by <a style="color:magenta;" href="https://koshik.pages.dev">Koshik</a></b>
+    <br/><br/>
+    <span id="lastMod></span>
+  </p>
 </main>
 
 <input type="file" id="file" accept=".gpx,.fit" hidden>
 
-<footer><b>Made with ❤️ by <a style="color:magenta;" href="https://koshik.pages.dev">Koshik</a></b><p></p><span id="lastMod></span></footer>
 <script>
 'use strict';
 /* ---------- helpers ---------- */
@@ -562,6 +567,17 @@ function ramp(t){
   t = Math.min(1,Math.max(0,t));
   const x = t*(RAMP.length-1), i = Math.min(Math.floor(x),RAMP.length-2), f = x-i, a=RAMP[i], b=RAMP[i+1];
   return `rgb(${a.map((v,k)=>Math.round(v+(b[k]-v)*f)).join(',')})`;
+}
+
+/* --- Last Modified ----*/
+const lm = new Date(document.lastModified);
+if (!isNaN(lm)) {
+  document.querySelector('#lastMod').textContent =
+    'Last modified: ' +
+    lm.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) +
+    ' at ' +
+    lm.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) +
+    '.';
 }
 
 /* ---------- loading ---------- */
@@ -946,18 +962,6 @@ addEventListener('drop',e=>{
 });
 let rz; addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(state.act&&!$('#report').hidden){ drawChart(); drawRoute(1); } },100); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{ if(state.act&&!$('#report').hidden){ drawChart(); drawRoute(1); } });
-
-/*--- Last modified ---*/
-const lm = new Date(document.lastModified);
-if (!isNaN(lm)) {
-  document.querySelector('#lastMod').textContent =
-    'Last modified on ' +
-    lm.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) +
-    ' at ' +
-    lm.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) +
-    '.';
-}
-
 </script>
 </body>
 </html>
