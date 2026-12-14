@@ -584,9 +584,9 @@ function ramp(t){
 }
 
 /* --- Last Modified ----*/
-const lm = new Date(document.lastModified);
-if (!isNaN(lm)) {
-  document.querySelector('#lastMod').textContent =
+const lm = new Date(document.lastModified), lmEl = document.querySelector('#lastMod');
+if (lmEl && !isNaN(lm)) {
+  lmEl.textContent =
     'Last modified: ' +
     lm.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) +
     ' at ' +
