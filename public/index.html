@@ -120,13 +120,14 @@ main{max-width:1120px;margin:0 auto;padding:18px 20px 64px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px 2px}
 .tabs button{border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:5px 14px;cursor:pointer;font-size:.88rem;font-weight:500;color:var(--muted)}
 .tabs button[aria-selected="true"]{background:linear-gradient(100deg,var(--g2),var(--g3));color:#fff;border-color:transparent}
-.chartwrap{position:relative;height:290px;touch-action:pan-y}
-.chartwrap canvas{width:100%;height:100%;display:block}
+.chartwrap{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.chartwrap canvas{width:100%;height:290px;display:block}
 .tip{
-  position:absolute;top:8px;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px;
-  box-shadow:var(--shadow);font-size:.82rem;white-space:nowrap;font-variant-numeric:tabular-nums;z-index:2;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:2px 12px;margin:0 2px 8px;padding:8px 12px;
+  background:var(--surface-2);border-radius:12px;font-size:.82rem;font-variant-numeric:tabular-nums;
 }
-.tip b{display:block;margin-bottom:2px}
+.tip b{grid-column:1/-1}
+.tip div{white-space:nowrap}
 .tip span{color:var(--muted)}
 
 .zonebar{display:flex;height:16px;border-radius:99px;overflow:hidden;margin:6px 4px 12px}
@@ -164,7 +165,7 @@ table.laps{border-collapse:separate;border-spacing:0;width:100%;font-size:.92rem
 #link{flex:1;min-width:0;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2)}
 .ft{margin-top:28px;text-align:center;color:var(--muted);font-size:.85rem}
 
-@media (max-width:860px){.split{grid-template-columns:1fr}.chartwrap{height:250px}}
+@media (max-width:860px){.split{grid-template-columns:1fr}.chartwrap canvas{height:250px}}
 @media (max-width:520px){.row{grid-template-columns:3.8rem 3.6rem 1fr 3.2rem;gap:8px}.row .hrc{display:none}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -246,8 +247,8 @@ table.laps{border-collapse:separate;border-spacing:0;width:100%;font-size:.92rem
         <h3>Profile</h3>
         <div class="tabs" id="tabs" role="tablist" aria-label="Metric"></div>
         <div class="chartwrap" id="chartwrap">
+          <div class="tip" id="tip"></div>
           <canvas id="chart" aria-label="Chart of the selected metric along the activity"></canvas>
-          <div class="tip" id="tip" hidden></div>
         </div>
       </div>
     </div>
@@ -328,6 +329,8 @@ function hav(a,b){
   const x=Math.sin(dLat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLon/2)**2;
   return 2*R*Math.asin(Math.sqrt(x));
 }
+const lowest = a => a.reduce((m,v)=>v<m?v:m, Infinity);
+const highest = a => a.reduce((m,v)=>v>m?v:m, -Infinity);
 function percentile(sorted,p){ return sorted[Math.min(sorted.length-1,Math.max(0,Math.round(p*(sorted.length-1))))]; }
 
 /* ---------- GPX ---------- */
@@ -503,7 +506,7 @@ function analyse(act){
       if(i===n || pts[i].seg!==pts[s0].seg){ if(i-1>s0) ranges.push({i0:s0,i1:i-1}); s0 = i; }
     }
   }
-  const maxOf = a => { const v = a.filter(x=>x!=null); return v.length ? Math.max(...v) : null; };
+  const maxOf = a => { const v = a.filter(x=>x!=null); return v.length ? highest(v) : null; };
   const laps = ranges.map((r,k)=>{
     const {i0,i1,def} = r, sl = a=>a.slice(i0,i1+1);
     let lasc=0, ldesc=0;
@@ -528,23 +531,23 @@ function analyse(act){
   let gx=null, gy=null, minx=0, miny=0, bw=0, bh=0;
   if(hasGps){
     const lats = pts.filter(p=>p.lat!=null).map(p=>p.lat), lons = pts.filter(p=>p.lat!=null).map(p=>p.lon);
-    const lat0 = (Math.min(...lats)+Math.max(...lats))/2, k = Math.cos(lat0*Math.PI/180);
+    const lat0 = (lowest(lats)+highest(lats))/2, k = Math.cos(lat0*Math.PI/180);
     gx = pts.map(p=>p.lat!=null ? p.lon*k : null); gy = pts.map(p=>p.lat!=null ? p.lat : null);
     const xs = gx.filter(v=>v!=null), ys = gy.filter(v=>v!=null);
-    minx = Math.min(...xs); miny = Math.min(...ys); bw = Math.max(...xs)-minx; bh = Math.max(...ys)-miny;
+    minx = lowest(xs); miny = lowest(ys); bw = highest(xs)-minx; bh = highest(ys)-miny;
   }
   const x = hasDist ? d : hasTime ? t.map(v=>(v-t[0])/1000) : pts.map((_,i)=>i);
   const series = {ele:eleS, spd: spdS, hr:has(hr)?smooth(hr,3):null, cad:has(cad)?smooth(cad,5):null, pw:has(pw)?smooth(pw,5):null};
-  const maxSpd = spd ? Math.max(...series.spd.filter(v=>v!=null)) : null;
+  const maxSpd = spd ? highest(series.spd.filter(v=>v!=null)) : null;
   return {
     title:act.title, sport:act.sport, source:act.source, n, hasGps, hasTime, hasDist, t, d, x, xKind: hasDist?'dist':hasTime?'time':'idx',
     series, eleS, raw:{hr}, isPace, isRide, gx, gy, minx, miny, bw, bh, rng:{}, start: hasTime? t[0] : null, laps, lapLabel: act.lapLabel||'Lap',
     cadUnit: isRide?'rpm':'spm',
     st:{
       dist:d[n-1], elapsed, moving, avgSpd: hasDist&&moving>0 ? d[n-1]/moving : null, maxSpd,
-      asc, desc, eleMin: hasEle?Math.min(...eleS):null, eleMax: hasEle?Math.max(...eleS):null,
-      hrAvg:mean(hr), hrMax: has(hr)?Math.max(...hr.filter(v=>v!=null)):null,
-      cadAvg:mean(cad), pwAvg:mean(pw), pwMax: has(pw)?Math.max(...pw.filter(v=>v!=null)):null, tempAvg:mean(temp)
+      asc, desc, eleMin: hasEle?lowest(eleS):null, eleMax: hasEle?highest(eleS):null,
+      hrAvg:mean(hr), hrMax: has(hr)?highest(hr.filter(v=>v!=null)):null,
+      cadAvg:mean(cad), pwAvg:mean(pw), pwMax: has(pw)?highest(pw.filter(v=>v!=null)):null, tempAvg:mean(temp)
     }
   };
 }
@@ -764,7 +767,7 @@ function renderSplits(){
   if(!sp.length){ card.hidden = true; return; }
   card.hidden = false;
   $('#splitTitle').textContent = `Splits per ${u.dl}`;
-  const best = Math.max(...sp.map(x=>x.spd))||1;
+  const best = highest(sp.map(x=>x.spd))||1;
   const head = `<div class="row h"><span>${u.dl==='km'?'Km':'Mile'}</span><span>Time</span><span>${A.isPace?'Pace':'Speed'}</span><span class="r">Climb</span><span class="r hrc">HR</span></div>`;
   $('#splits').innerHTML = head + sp.map(x=>{
     const partial = x.dist < u.dist*.98;
@@ -857,7 +860,7 @@ function drawChart(){
   let vals = []; for(const v of ser) if(v!=null) vals.push(conv(v));
   let lo, hi;
   if(inv){ const s=[...vals].sort((a,b)=>a-b); lo=percentile(s,.03); hi=percentile(s,.97); }
-  else { lo = Math.min(...vals); hi = Math.max(...vals); }
+  else { lo = lowest(vals); hi = highest(vals); }
   if(!inv && m!=='ele' && m!=='hr') lo = 0;
   if(m==='hr') lo = Math.floor(lo*.9);
   const sp = (hi-lo)||1;
@@ -909,22 +912,22 @@ function drawChart(){
   ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.strokeStyle = color;
   for(const sg of segs){ ctx.beginPath(); sg.forEach((p,j)=>j?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.stroke(); }
 
-  const tip = $('#tip');
+  $('#tip').innerHTML = tipHtml(state.hi);
   if(state.hi!=null && ser[state.hi]!=null){
     const i = state.hi, x = X(xs[i]), y = Y(conv(ser[i]));
     ctx.strokeStyle = cssv('--muted'); ctx.lineWidth = 1; ctx.setLineDash([4,4]);
     ctx.beginPath(); ctx.moveTo(x,padT); ctx.lineTo(x,padT+ph); ctx.stroke(); ctx.setLineDash([]);
     ctx.beginPath(); ctx.arc(x,y,6,0,7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = color; ctx.stroke();
-    tip.hidden = false; tip.innerHTML = tipHtml(i);
-    const tw = tip.offsetWidth; tip.style.left = Math.min(Math.max(x-tw/2,4),w-tw-4)+'px';
-  } else tip.hidden = true;
+  }
 }
 function tipHtml(i){
-  const A = state.act, u = U();
-  let head = A.xKind==='dist' ? `${(A.d[i]/u.dist).toFixed(2)} ${u.dl}` : A.xKind==='time' ? dur(A.x[i]-A.x[0]) : `Point ${i+1}`;
-  if(A.xKind==='dist' && A.hasTime) head += ` · ${dur((A.t[i]-A.t[0])/1000)}`;
-  const rows = availableMetrics().map(m=>`<span>${metricLabel(m)}</span> ${fmtMetric(m,A.series[m][i])}`);
-  return `<b>${head}</b>${rows.join('<br>')}`;
+  const A = state.act, u = U(), on = i!=null;
+  let head = 'Drag across the chart to see values';
+  if(on){
+    head = A.xKind==='dist' ? `${(A.d[i]/u.dist).toFixed(2)} ${u.dl}` : A.xKind==='time' ? dur(A.x[i]-A.x[0]) : `Point ${i+1}`;
+    if(A.xKind==='dist' && A.hasTime) head += ` · ${dur((A.t[i]-A.t[0])/1000)}`;
+  }
+  return `<b>${head}</b>`+availableMetrics().map(m=>`<div><span>${metricLabel(m)}</span> ${on?fmtMetric(m,A.series[m][i]):'–'}</div>`).join('');
 }
 
 /* ---------- events ---------- */
@@ -942,7 +945,7 @@ function tipHtml(i){
   }
   cv.addEventListener('pointermove',move);
   cv.addEventListener('pointerdown',move);
-  cv.addEventListener('pointerleave',()=>{ state.hi=null; drawChart(); drawRoute(1); });
+  cv.addEventListener('pointerleave',e=>{ if(e.pointerType!=='mouse') return; state.hi=null; drawChart(); drawRoute(1); });
 })();
 
 $('#lapBody').addEventListener('click',e=>{
@@ -982,7 +985,9 @@ addEventListener('drop',e=>{
 /* ---------- sharing ---------- */
 function packRun(raw){
   const keys = ['t','lat','lon','ele','hr','cad','dist','pw','temp','seg'];
-  const points = Object.fromEntries(keys.map(k=>[k, raw.points.map(p=>p[k]??null)]));
+  const places = {lat:6, lon:6, ele:1, dist:1};
+  const trim = (k,v) => v!=null && k in places ? +v.toFixed(places[k]) : v??null;
+  const points = Object.fromEntries(keys.map(k=>[k, raw.points.map(p=>trim(k,p[k]))]));
   return {title:raw.title, sport:raw.sport, source:raw.source, lapLabel:raw.lapLabel, lapDefs:raw.lapDefs, points};
 }
 $('#shareBtn').addEventListener('click',()=>{ $('#sharebox').hidden = !$('#sharebox').hidden; });
