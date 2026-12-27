@@ -5,6 +5,23 @@ const KEYS = ['t','lat','lon','ele','hr','cad','dist','pw','temp','seg'];
 const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
 const str = (v, max) => String(v ?? '').slice(0, max);
 
+// Same rule as the viewer: use the file's distance, otherwise add up the GPS track.
+function runDist({ lat, lon, dist }) {
+  if (dist.filter(v => v != null).length > lat.length * .5) return dist.reduce((m, v) => v > m ? v : m, 0);
+  const r = Math.PI / 180;
+  let prev = null, total = 0;
+  for (let i = 0; i < lat.length; i++) {
+    if (lat[i] == null || lon[i] == null) continue;
+    if (prev != null) {
+      const x = Math.sin((lat[i] - lat[prev]) * r / 2) ** 2 +
+        Math.cos(lat[prev] * r) * Math.cos(lat[i] * r) * Math.sin((lon[i] - lon[prev]) * r / 2) ** 2;
+      total += 12742000 * Math.asin(Math.sqrt(x));
+    }
+    prev = i;
+  }
+  return total;
+}
+
 // Keep only the fields the viewer uses, so uploads can't inject markup.
 function clean(body) {
   const p = body?.points;
@@ -32,7 +49,7 @@ export async function onRequestPost({ request, env }) {
   const meta = {
     title: run.title, sport: run.sport, created: Date.now(),
     start: run.points.t.find(v => v != null) ?? null,
-    dist: run.points.dist.reduce((m, v) => v > m ? v : m, 0)
+    dist: runDist(run.points)
   };
   await env.RUNS.put(id, JSON.stringify(run), { metadata: meta });
   return json({ id }, 201);
